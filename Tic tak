@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Neon Tic Tac Toe — 1 to 100 Levels</title>
+<style>
+  :root{
+    --bg1:#100021; --bg2:#000010;
+    --neon-o:#00f0ff; --neon-x:#ff4d7a; --glass: rgba(255,255,255,0.06);
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(180deg,var(--bg1),var(--bg2));color:#fff;display:flex;align-items:center;justify-content:center;}
+  .card{width:96vw;max-width:420px;padding:18px;border-radius:18px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 10px 30px rgba(0,0,0,0.6);text-align:center;}
+  h1{margin:6px 0 12px;font-size:20px;color:var(--neon-o);text-shadow:0 0 12px rgba(0,240,255,0.18);}
+  .menu{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin-bottom:12px;}
+  select,button{appearance:none;border:none;padding:10px 12px;border-radius:10px;font-size:15px;background:var(--glass);color:#fff;box-shadow:0 0 16px rgba(0,0,0,0.4);cursor:pointer;}
+  select{min-width:120px}
+  .label{font-size:13px;color:#cfeef6;opacity:0.9}
+  .board{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px auto;max-width:360px;}
+  .cell{aspect-ratio:1/1;border-radius:12px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;font-size:36px;cursor:pointer;user-select:none;position:relative;box-shadow: inset 0 0 12px rgba(0,0,0,0.6);}
+  .cell.o{color:var(--neon-o);text-shadow:0 0 18px rgba(0,240,255,0.35), 0 0 28px rgba(0,240,255,0.12);}
+  .cell.x{color:var(--neon-x);text-shadow:0 0 18px rgba(255,77,122,0.35), 0 0 28px rgba(255,77,122,0.12);}
+  .cell.win{box-shadow:0 0 26px rgba(255,255,255,0.06), 0 0 28px rgba(0,240,255,0.08) inset; transform: scale(1.03); transition: transform 200ms;}
+  .status{min-height:28px;margin-top:8px;font-size:16px;color:#dff6ff;text-shadow:0 0 8px rgba(0,240,255,0.08);}
+  .controls{display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap;}
+  .small{padding:8px 10px;font-size:14px;border-radius:8px}
+  .ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);}
+  .footer{margin-top:10px;font-size:12px;color:#9fdff0;opacity:0.9}
+  @media (max-width:420px){ .cell{font-size:30px} h1{font-size:18px} }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Neon Tic Tac Toe</h1>
+
+    <div class="menu">
+      <div>
+        <div class="label">Level</div>
+        <select id="levelSelect" aria-label="Choose level"></select>
+      </div>
+
+      <div style="text-align:center">
+        <div class="label">Auto-advance</div>
+        <button id="autoToggle" class="small ghost">Auto: OFF</button>
+      </div>
+
+      <div style="text-align:center">
+        <div class="label">You</div>
+        <div style="font-size:13px;color:#dff6ff">O (Neon)</div>
+      </div>
+    </div>
+
+    <div class="board" id="board" aria-live="polite"></div>
+
+    <div class="status" id="status">Choose level and start playing. Player: O — Computer: X</div>
+
+    <div class="controls">
+      <button id="startBtn" class="small">Start / Restart</button>
+      <button id="nextBtn" class="small" style="display:none">Next Level ▶</button>
+      <button id="backToMenu" class="small ghost" style="display:none">Change Level</button>
+    </div>
+
+    <div class="footer">Levels 1 → 100. Computer intelligence increases with level (100 = perfect).</div>
+  </div>
+
+<script>
+  // Elements
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const levelSelect = document.getElementById('levelSelect');
+  const startBtn = document.getElementById('startBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const backToMenu = document.getElementById('backToMenu');
+  const autoToggle = document.getElementById('autoToggle');
+
+  // Populate level dropdown 1..100
+  for(let i=1;i<=100;i++){
+    const opt = document.createElement('option'); opt.value=i; opt.textContent=`Level ${i}`;
+    levelSelect.appendChild(opt);
+  }
+  // State
+  let level = 1;
+  let board = Array(9).fill(null); // null | 'O' | 'X'
+  let gameOver = false;
+  let autoAdvance = false;
+
+  // Start / restart
+  startBtn.addEventListener('click', ()=>{
+    level = parseInt(levelSelect.value,10);
+    resetBoard();
+  });
+
+  autoToggle.addEventListener('click', ()=>{
+    autoAdvance = !autoAdvance;
+    autoToggle.textContent = `Auto: ${autoAdvance? 'ON':'OFF'}`;
+    autoToggle.classList.toggle('ghost', !autoAdvance);
+  });
+
+  nextBtn.addEventListener('click', ()=>{
+    if(level < 100) {
+      level++;
+      levelSelect.value = level;
+      resetBoard();
+      nextBtn.style.display = 'none';
+    }
+  });
+
+  backToMenu.addEventListener('click', ()=>{
+    // show menu controls - but we already have dropdown visible
+    resetBoard();
+    nextBtn.style.display = 'none';
+  });
+
+  // build board UI
+  function renderBoard(){
+    boardEl.innerHTML = '';
+    for(let i=0;i<9;i++){
+      const c = document.createElement('div');
+      c.className = 'cell' + (board[i]? (' ' + board[i].toLowerCase()) : '');
+      c.setAttribute('data-i', i);
+      c.addEventListener('click', () => playerMove(i));
+      c.textContent = board[i] || '';
+      boardEl.appendChild(c);
+    }
+  }
+
+  function resetBoard(){
+    board = Array(9).fill(null);
+    gameOver = false;
+    statusEl.textContent = `Level ${level} — Your turn (O).`;
+    renderBoard();
+    nextBtn.style.display = 'none';
+    backToMenu.style.display = 'inline-block';
+  }
+
+  // Player move (O)
+  function playerMove(i){
+    if(gameOver || board[i]) return;
+    board[i] = 'O';
+    renderBoard();
+    const win = findWinner(board);
+    if(win){ finishGame(win); return; }
+    if(!board.includes(null)){ finishGame({winner:'draw'}); return; }
+    // computer move after short delay
+    statusEl.textContent = 'Computer is thinking...';
+    setTimeout(computerTurn, 350);
+  }
+
+  // Computer decision logic based on level
+  function computerTurn(){
+    if(gameOver) return;
+    // probability of using smart move
+    const pSmart = level / 100; // linear mapping: 0.01..1.0
+    let useSmart = Math.random() < pSmart;
+    // Guarantee purely random at very low levels: optional tweak — already linear.
+    // At level 100, use minimax always
+    if(level === 100) useSmart = true;
+
+    let moveIndex;
+    if(useSmart){
+      moveIndex = bestMove(board.slice(), 'X');
+    } else {
+      moveIndex = randomMove(board);
+    }
+    if(moveIndex === undefined || moveIndex === null) {
+      // fallback
+      moveIndex = randomMove(board);
+    }
+    board[moveIndex] = 'X';
+    renderBoard();
+    const win = findWinner(board);
+    if(win){ finishGame(win); return; }
+    if(!board.includes(null)){ finishGame({winner:'draw'}); return; }
+    statusEl.textContent = `Level ${level} — Your turn (O).`;
+  }
+
+  function randomMove(b){
+    const avail = b.map((v,i)=> v? null : i).filter(x=> x!== null);
+    if(avail.length===0) return null;
+    return avail[Math.floor(Math.random()*avail.length)];
+  }
+
+  // End game handling
+  function finishGame(result){
+    gameOver = true;
+    if(result.winner === 'O'){
+      statusEl.textContent = `You Win! 🎉 (Level ${level})`;
+      highlightCells(result.line);
+      // show next level option
+      if(level < 100){
+        nextBtn.style.display = 'inline-block';
+        if(autoAdvance){
+          setTimeout(()=> { level++; levelSelect.value = level; resetBoard(); }, 900);
+        }
+      } else {
+        nextBtn.style.display = 'none';
+      }
+    } else if(result.winner === 'X'){
+      statusEl.textContent = `Computer Wins — Level ${level}`;
+      highlightCells(result.line);
+      nextBtn.style.display = 'none';
+    } else {
+      statusEl.textContent = `Draw — Level ${level}`;
+      nextBtn.style.display = 'none';
+    }
+  }
+
+  function highlightCells(combo){
+    if(!combo) return;
+    combo.forEach(i=>{
+      const el = boardEl.querySelector(`.cell[data-i="${i}"]`);
+      if(el) el.classList.add('win');
+    });
+  }
+
+  // Winner detection returns {winner:'O'|'X'|'draw', line: [a,b,c]} or null
+  function findWinner(b){
+    const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    for(const line of wins){
+      const [a,b1,c] = line;
+      if(b[a] && b[a] === b[b1] && b[a] === b[c]){
+        return {winner: b[a], line: line};
+      }
+    }
+    if(!b.includes(null)) return {winner:'draw'};
+    return null;
+  }
+
+  // ---------- Minimax (Depth-aware) ----------
+  // Returns best index for player 'X' (computer) on given board
+  function bestMove(b, player){
+    // If center empty and first move at high levels, prefer center
+    const avail = b.map((v,i)=> v? null : i).filter(x=> x!== null);
+    if(avail.length === 9){
+      // first move, pick random corner or center depending on level
+      if(level >= 60) return 4; // center
+      return [0,2,6,8][Math.floor(Math.random()*4)];
+    }
+
+    let bestScore = -Infinity;
+    let move = null;
+    for(let i=0;i<9;i++){
+      if(!b[i]){
+        b[i] = player;
+        const score = minimax(b, 0, false);
+        b[i] = null;
+        if(score > bestScore){
+          bestScore = score; move = i;
+        }
+      }
+    }
+    return move;
+  }
+
+  function minimax(bState, depth, isMaximizing){
+    const res = findWinner(bState);
+    if(res){
+      if(res.winner === 'X') return 10 - depth;   // prefer faster wins
+      else if(res.winner === 'O') return -10 + depth; // avoid faster losses
+      else return 0;
+    }
+    if(isMaximizing){
+      let best = -Infinity;
+      for(let i=0;i<9;i++){
+        if(!bState[i]){
+          bState[i] = 'X';
+          const val = minimax(bState, depth+1, false);
+          bState[i] = null;
+          best = Math.max(best, val);
+        }
+      }
+      return best;
+    } else {
+      let best = Infinity;
+      for(let i=0;i<9;i++){
+        if(!bState[i]){
+          bState[i] = 'O';
+          const val = minimax(bState, depth+1, true);
+          bState[i] = null;
+          best = Math.min(best, val);
+        }
+      }
+      return best;
+    }
+  }
+
+  // init
+  levelSelect.value = 1;
+  resetBoard();
+
+  // Keyboard / accessibility: let R restart
+  document.addEventListener('keydown', (e)=>{
+    if(e.key.toLowerCase() === 'r') resetBoard();
+    if(e.key === 'ArrowUp'){ level = Math.min(100, level+1); levelSelect.value = level; resetBoard(); }
+    if(e.key === 'ArrowDown'){ level = Math.max(1, level-1); levelSelect.value = level; resetBoard(); }
+  });
+</script>
+</body>
+</html>
